@@ -409,7 +409,7 @@ The `variables` map fills in server URL template variables (e.g., `{tenant}` bec
 ## Compatibility
 
 - **OpenAPI 3.0.x** - fully supported
-- **OpenAPI 3.1** - not supported (the `openapiv3` parser targets 3.0)
+- **OpenAPI 3.1** - supported; its JSON Schema 2020-12 forms (`type: [T, "null"]`, null `anyOf` branches, numeric `exclusiveMinimum`/`exclusiveMaximum`, `const`, boolean schemas) are rewritten to their 3.0 equivalents on load, and `--for` shows the document as written
 - **Swagger / OpenAPI 2.0** - supported, converted to OpenAPI 3.0 on load
 - **YAML and JSON documents** - both work
 - **`$ref` resolution** - local and external file references (multi-file documents)
@@ -454,7 +454,7 @@ phyllotaxis/
 | External `$ref` resolution (multi-file documents) | Done |
 | Document management UX (persistent `--doc`, nicknames) | Planned |
 | Remote URL loading (fetch specs from HTTP/HTTPS) | Planned |
-| OpenAPI 3.1 support | Planned |
+| OpenAPI 3.1 support | Done |
 | Swagger / OpenAPI 2.0 support | Done |
 | MCP server (LLM tool integration) | Planned |
 

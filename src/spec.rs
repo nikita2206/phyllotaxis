@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use sha2::{Digest, Sha256};
 
+mod openapi31;
 mod swagger2;
 
 /// Convert an already-bundled Swagger 2.0 document into OpenAPI 3.0.3.
@@ -11,6 +12,12 @@ mod swagger2;
 /// number 2.0, which an unquoted YAML `swagger: 2.0` parses to).
 pub fn swagger2_to_openapi3(doc: serde_json::Value) -> Result<serde_json::Value> {
     swagger2::convert(doc)
+}
+
+/// Rewrite an already-bundled OpenAPI 3.1 document into the forms the OpenAPI 3.0
+/// model holds (see `spec/openapi31.rs`). The `openapi` version string is kept.
+pub fn openapi31_to_openapi30(doc: serde_json::Value) -> serde_json::Value {
+    openapi31::convert(doc)
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize, Default, Clone)]
@@ -380,11 +387,14 @@ pub fn load_document(
     // Retain the post-bundling raw value for --for JSON Pointer navigation
     let raw_value = value.clone();
 
-    // Convert Swagger only after bundling, so --for still sees the document as written.
+    // Convert Swagger and OpenAPI 3.1 only after bundling, so --for still sees the
+    // document as written.
     if value.get("swagger").is_some() && value.get("openapi").is_none() {
         value = swagger2_to_openapi3(value).with_context(|| {
             format!("Failed to convert Swagger document {}", spec_path.display())
         })?;
+    } else if openapi31::declares_version_three_one(&value) {
+        value = openapi31_to_openapi30(value);
     }
 
     // Pass 3: convert fully-resolved Value into the typed OpenAPI struct

@@ -1,0 +1,100 @@
+openapi: 3.1.0
+info:
+  title: Orders
+  version: "1"
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: [integer, "null"]
+            exclusiveMinimum: 0
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+webhooks:
+  orderShipped:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Order"
+      responses:
+        "200":
+          description: Received
+components:
+  schemas:
+    OrderRequest:
+      type: object
+      required: [weight]
+      properties:
+        weight:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+        quantity:
+          type: integer
+          minimum: 5
+          exclusiveMinimum: 1
+        note:
+          anyOf:
+            - type: string
+              maxLength: 160
+            - type: "null"
+          title: Note
+          description: Shown on the packing slip.
+          default: null
+        address:
+          anyOf:
+            - $ref: "#/components/schemas/Address"
+            - type: "null"
+          description: Where to ship; the account's address when null.
+        kind:
+          const: express
+          type: string
+        code:
+          type: [string, integer]
+          maxLength: 8
+          minimum: 100
+        tags:
+          type: array
+          items: true
+        extra: true
+        billing:
+          $ref: "#/components/schemas/Address"
+          description: Where to send the invoice.
+        nickname:
+          type: string
+          examples: [Bob, Ann]
+        attachment:
+          type: string
+          contentMediaType: application/pdf
+        thumbnail:
+          type: string
+          contentEncoding: base64
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+        cancelled_at:
+          type: [string, "null"]
+          format: date-time
+    Address:
+      type: object
+      properties:
+        street:
+          type: string

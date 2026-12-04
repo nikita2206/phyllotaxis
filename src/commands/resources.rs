@@ -295,33 +295,24 @@ pub fn build_fields(
     let mut fields = Vec::new();
 
     for (name, ref_or) in properties {
-        let (resolved_schema, schema_name): (Option<&openapiv3::Schema>, Option<&str>) =
-            match ref_or {
-                openapiv3::ReferenceOr::Item(boxed) => (Some(boxed), None),
-                openapiv3::ReferenceOr::Reference { reference } => {
-                    match spec::schema_name_from_ref(reference) {
-                        Some(sname) => {
-                            let resolved = api
-                                .components
-                                .as_ref()
-                                .and_then(|c| c.schemas.get(sname))
-                                .and_then(|s| match s {
-                                    openapiv3::ReferenceOr::Item(schema) => {
-                                        Some(schema as &openapiv3::Schema)
-                                    }
-                                    _ => None,
-                                });
-                            (resolved, Some(sname))
-                        }
-                        None => (None, None),
-                    }
-                }
-            };
-
-        let resolved = match resolved_schema {
-            Some(s) => s,
-            None => continue,
+        // `allOf: [{$ref}]` is a reference with keywords beside it (how 3.0 describes or
+        // nulls a reference): shown as the reference, with the wrapper's keywords.
+        let reference = match ref_or {
+            openapiv3::ReferenceOr::Reference { reference } => Some(reference.as_str()),
+            openapiv3::ReferenceOr::Item(boxed) => single_reference(boxed),
         };
+        let target = reference
+            .and_then(spec::schema_name_from_ref)
+            .map(|sname| (component_schema(api, sname), sname));
+        let (resolved, schema_name, wrapper) = match (ref_or, target) {
+            (openapiv3::ReferenceOr::Item(boxed), Some((Some(resolved), sname))) => {
+                (resolved, Some(sname), Some(&boxed.schema_data))
+            }
+            (_, Some((Some(resolved), sname))) => (resolved, Some(sname), None),
+            (openapiv3::ReferenceOr::Item(boxed), _) => (boxed.as_ref(), None, None),
+            (openapiv3::ReferenceOr::Reference { .. }, _) => continue,
+        };
+        let data = &resolved.schema_data;
 
         let type_display = if let Some(sname) = schema_name {
             sname.to_string()
@@ -349,21 +340,45 @@ pub fn build_fields(
             type_display,
             required: required_fields.contains(name),
             optional: !required_fields.contains(name),
-            nullable: resolved.schema_data.nullable,
-            read_only: resolved.schema_data.read_only,
-            write_only: resolved.schema_data.write_only,
-            deprecated: resolved.schema_data.deprecated,
-            description: resolved.schema_data.description.clone(),
+            nullable: data.nullable || wrapper.is_some_and(|w| w.nullable),
+            read_only: data.read_only || wrapper.is_some_and(|w| w.read_only),
+            write_only: data.write_only || wrapper.is_some_and(|w| w.write_only),
+            deprecated: data.deprecated || wrapper.is_some_and(|w| w.deprecated),
+            description: wrapper
+                .and_then(|w| w.description.clone())
+                .or_else(|| data.description.clone()),
             enum_values,
             constraints: extract_constraints(&resolved.schema_kind),
-            default_value: resolved.schema_data.default.clone(),
-            example: resolved.schema_data.example.clone(),
+            default_value: wrapper
+                .and_then(|w| w.default.clone())
+                .or_else(|| data.default.clone()),
+            example: wrapper
+                .and_then(|w| w.example.clone())
+                .or_else(|| data.example.clone()),
             nested_schema_name: effective_schema_name,
             nested_fields: Vec::new(),
         });
     }
 
     fields
+}
+
+/// The reference of an `allOf` with one `$ref` and nothing else.
+fn single_reference(schema: &openapiv3::Schema) -> Option<&str> {
+    match &schema.schema_kind {
+        openapiv3::SchemaKind::AllOf { all_of } => match all_of.as_slice() {
+            [openapiv3::ReferenceOr::Reference { reference }] => Some(reference.as_str()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn component_schema<'a>(api: &'a openapiv3::OpenAPI, name: &str) -> Option<&'a openapiv3::Schema> {
+    match api.components.as_ref()?.schemas.get(name)? {
+        openapiv3::ReferenceOr::Item(schema) => Some(schema),
+        openapiv3::ReferenceOr::Reference { .. } => None,
+    }
 }
 
 /// Extract the properties map and required list from a schema, handling both
